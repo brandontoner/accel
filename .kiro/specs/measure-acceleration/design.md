@@ -76,6 +76,8 @@ stateDiagram-v2
 **Motion (`motion.js`).** On iOS, `event.accelerationIncludingGravity` *includes* gravity
 (unlike Android's `acceleration`), so gravity is estimated by low-pass filtering
 (~0.7 s time constant) while the vehicle is stationary, then subtracted per sample.
+The filter is initialized from the first sample rather than a hardcoded guess, since the
+device-frame gravity sign varies with mount orientation.
 `deviceorientation` (alpha/beta/gamma) yields the device→earth rotation matrix; the
 gravity-removed acceleration is rotated into earth frame. The longitudinal component
 `a_long` is taken along the direction of travel:
@@ -185,7 +187,7 @@ Settings = {
 | Location permission denied | Permissions API / error callback | Explanatory screen; arming blocked (Req 1.4) |
 | Non-secure context | `window.isSecureContext === false` | Persistent banner; arming disabled (Req 1.5) |
 | No GPS fix when arming | No fix ≤30 m accuracy within 10 s | Abort arming, "waiting for GPS" toast (Req 3.1) |
-| GPS lost mid-run | No fix for >3 s | Continue dead reckoning; distance metrics flagged estimated (Req 5.4); degraded if >5 s |
+| GPS lost mid-run | No fix for >5 s | Continue dead reckoning; distance metrics flagged estimated (Req 5.4). Threshold is 5 s, not 3 s: the POC measured 0.45 Hz fixes while parked — iOS legitimately gaps fixes when stationary |
 | Tab backgrounded / screen locked / unload | `visibilitychange`, `pagehide` | Run invalidated, toast, not saved (Req 9.1) |
 | Motion event gap | Timestamps between `devicemotion` events | >0.5 s → degraded flag (Req 9.2) |
 | Poor GPS accuracy mid-run | `fix.accuracyM > 50` | Degraded flag (Req 9.3) |
@@ -206,6 +208,15 @@ Settings = {
    motion rate, GPS fix rate, and `coords.speed` availability on the user's iPhone;
    observed numbers set the fusion constants and validate the whole approach (this is
    the riskiest unknown and is deliberately Task 2).
+
+   **POC results (2026-12-28, iPhone/Safari):** motion permission flow works end-to-end;
+   steady event rate ≈ 53.5 Hz (session average); gravity-removed residual at rest
+   ±0.02 m/s² — better than the ~0.02 m/s² *bias* budgeted above (this is random noise,
+   which partially cancels in integration; true bias is measured in field validation).
+   GPS while parked: accuracy 7.6 m, 0.45 Hz session fix rate, altitude 141.4 m.
+   `coords.speed` and `heading` were null — expected while stationary; **driving test
+   pending**, and whether `coords.speed` populates while moving is the one open input
+   to the fusion constants.
 4. **Field validation (manual, documented here rather than as a Kiro task).** Real runs
    compared against a reference (published times or a second device); tune `fusionK` and
    launch thresholds; record achieved accuracy in the README.
