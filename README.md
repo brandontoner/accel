@@ -9,8 +9,9 @@ a rolling run measures 60–100.
 
 ## Status
 
-🔨 **Scaffold phase** — spec complete; app shell scaffolded (Task 1 of 13 done).
-Engine modules are stubs pending implementation. The POC and app shell are live at
+🔨 **In progress** — Tasks 1–2 done; sensor acquisition (Tasks 3–5 core) live:
+enable-motion / start-GPS buttons with the iOS permission flow and status
+readouts. Run timing engine (Tasks 6–8) next. Live at
 https://brandontoner.github.io/accel/
 
 - Feature spec (Kiro format): [`.kiro/specs/measure-acceleration/`](.kiro/specs/measure-acceleration/)

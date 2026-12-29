@@ -15,17 +15,17 @@ rather than as a task.
   - [x] 2.2 Serve over HTTPS (GitHub Pages or equivalent), run on the iPhone, and record observed motion/GPS rates in the spec as fusion constants
   - _Requirements: 1.1, 1.2, 10.3, 10.4_
 - [ ] 3. Implement the permissions module (`js/permissions.js`)
-  - [ ] 3.1 Gesture-gated `DeviceMotionEvent.requestPermission()` flow with granted/denied state exposure
-  - [ ] 3.2 Geolocation permission request and state display; denied-state messaging for both sensors
-  - [ ] 3.3 Non-secure-context detection banner that disables arming
+  - [x] 3.1 Gesture-gated `DeviceMotionEvent.requestPermission()` flow with granted/denied state exposure
+  - [x] 3.2 Geolocation permission request and state display; denied-state messaging for both sensors
+  - [x] 3.3 Non-secure-context detection banner that disables arming
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
 - [ ] 4. Implement motion capture and attitude estimation (`js/motion.js`)
-  - [ ] 4.1 Subscribe to `devicemotion`/`deviceorientation`; low-pass gravity estimate while stationary; gravity-removed linear acceleration
+  - [x] 4.1 Subscribe to `devicemotion`/`deviceorientation`; low-pass gravity estimate while stationary; gravity-removed linear acceleration
   - [ ] 4.2 Device→earth rotation from alpha/beta/gamma; longitudinal acceleration along GPS course with stationary compass-axis fallback
-  - [ ] 4.3 Expose measured sample rate; flag gaps > 0.5 s
+  - [x] 4.3 Expose measured sample rate; flag gaps > 0.5 s
   - _Requirements: 9.2, 10.5, 3.2_
 - [ ] 5. Implement the GPS module (`js/gps.js`)
-  - [ ] 5.1 `watchPosition` with high accuracy, zero caching; emit all fixes without throttling
+  - [x] 5.1 `watchPosition` with high accuracy, zero caching; emit all fixes without throttling
   - [ ] 5.2 Accuracy gating (>50 m excluded from fusion), `coords.speed` vs position-delta sanity check, course exposure
   - _Requirements: 9.3, 10.4_
 - [ ] 6. Implement speed fusion (`js/fusion.js`)

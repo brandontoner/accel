@@ -21,6 +21,8 @@ button { font: inherit; font-weight: 600; padding: 11px 18px; border-radius: 11p
          background: #0a84ff; color: #fff; }
 button:disabled { background: #2c2c32; color: #7c7c85; }
 .mode-row { display: flex; gap: 10px; }
+.btn-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.btn-row button { flex: 1; }
 .mode-btn { flex: 1; padding: 14px 8px; line-height: 1.35; }
 .mode-btn small { font-weight: 500; opacity: .8; }
 .banner-bad { background: #3a1d1d; border: 1px solid #ff453a; color: #ffb3ad;

@@ -28,14 +28,23 @@ URL, not a local file or plain-HTTP host.</div>
       <button id="modeRolling" class="mode-btn" disabled>Rolling<br>
         <small>60–100</small></button>
     </div>
-    <div id="runStatus" class="hint">Scaffold — engine lands with Tasks 3–8
-      (.kiro/specs/measure-acceleration/tasks.md).</div>
+    <div id="runStatus" class="hint">Sensor acquisition is live (Tasks 3–5). The run
+      timing engine lands with Tasks 6–8 — mode buttons stay disabled until then.</div>
   </div>
 
   <div class="card">
     <h2>Sensors</h2>
+    <div class="btn-row">
+      <button id="btnMotion">Enable motion</button>
+      <button id="btnGps">Start GPS</button>
+    </div>
     <div class="row"><span class="k">Motion</span><span class="v" id="stMotion">not started</span></div>
+    <div class="row"><span class="k">Motion rate</span><span class="v" id="stMotionRate">–</span></div>
+    <div class="row"><span class="k">Linear accel |a|</span><span class="v" id="stAccel">–</span></div>
     <div class="row"><span class="k">GPS</span><span class="v" id="stGps">not started</span></div>
+    <div class="row"><span class="k">GPS accuracy</span><span class="v" id="stGpsAcc">–</span></div>
+    <div class="row"><span class="k">GPS speed</span><span class="v" id="stGpsSpeed">–</span></div>
+    <div id="sensorHint" class="hint" hidden></div>
   </div>
 </section>
 
