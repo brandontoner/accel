@@ -7,12 +7,12 @@ documentation (Task 13). Field validation is described in `design.md` → Testin
 rather than as a task.
 
 - [ ] 1. Scaffold the PWA project
-  - [ ] 1.1 Create `index.html`, `css/app.css`, `js/` ES-module skeleton, and empty screen stubs (main, live, summary, history, settings)
-  - [ ] 1.2 Add `manifest.webmanifest`, icons, and standalone display metadata; document local dev-server usage and the HTTPS requirement for sensors
+  - [x] 1.1 Create `index.html`, `css/app.css`, `js/` ES-module skeleton, and empty screen stubs (main, live, summary, history, settings)
+  - [x] 1.2 Add `manifest.webmanifest`, icons, and standalone display metadata; document local dev-server usage and the HTTPS requirement for sensors
   - _Requirements: 11.1, 11.2_
 - [ ] 2. Build the sensor-check diagnostic page and validate on the user's iPhone
-  - [ ] 2.1 Implement/extend `poc/sensor-check.html`: gesture-gated motion permission, live motion rate (Hz), gravity-removed acceleration, orientation readouts, GPS speed/accuracy/heading/fix-rate
-  - [ ] 2.2 Serve over HTTPS (GitHub Pages or equivalent), run on the iPhone, and record observed motion/GPS rates in the spec as fusion constants
+  - [x] 2.1 Implement/extend `poc/sensor-check.html`: gesture-gated motion permission, live motion rate (Hz), gravity-removed acceleration, orientation readouts, GPS speed/accuracy/heading/fix-rate
+  - [x] 2.2 Serve over HTTPS (GitHub Pages or equivalent), run on the iPhone, and record observed motion/GPS rates in the spec as fusion constants
   - _Requirements: 1.1, 1.2, 10.3, 10.4_
 - [ ] 3. Implement the permissions module (`js/permissions.js`)
   - [ ] 3.1 Gesture-gated `DeviceMotionEvent.requestPermission()` flow with granted/denied state exposure

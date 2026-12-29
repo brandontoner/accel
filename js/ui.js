@@ -1,16 +1,29 @@
 // UI shell: tab-bar navigation, disclaimer gating (Req 12), sensor status lines.
 // Live-run display, summary sheet, and history rendering land with Tasks 9–10.
 
+// iOS: localStorage access can throw SecurityError when "Block All Cookies" is on
+// (and quota errors in some private-browsing modes). Never let storage failures
+// break the UI — fall back to an in-memory store for the session.
+const memoryStore = new Map();
+function storeGet(key) {
+  try { return localStorage.getItem(key); }
+  catch { return memoryStore.get(key) ?? null; }
+}
+function storeSet(key, value) {
+  memoryStore.set(key, value);
+  try { localStorage.setItem(key, value); } catch { /* session-only */ }
+}
+
 export function initUI() {
   document.querySelectorAll('#tabbar .tab').forEach(btn =>
     btn.addEventListener('click', () => showScreen(btn.dataset.screen)));
 
   // Disclaimer gate — arming stays disabled until acknowledged (Req 12.2).
-  if (!localStorage.getItem('accel.disclaimerAck')) {
+  if (!storeGet('accel.disclaimerAck')) {
     document.getElementById('disclaimer').hidden = false;
   }
   document.getElementById('ackDisclaimer').addEventListener('click', () => {
-    localStorage.setItem('accel.disclaimerAck', '1');
+    storeSet('accel.disclaimerAck', '1');
     document.getElementById('disclaimer').hidden = true;
   });
 }
