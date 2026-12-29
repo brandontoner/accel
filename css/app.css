@@ -1,0 +1,36 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background: #0d0d0f; color: #f2f2f7;
+  padding: 14px 14px 84px;                /* room for the fixed tab bar */
+}
+h1 { font-size: 26px; margin: 6px 0 2px; }
+h2 { font-size: 13px; margin: 0 0 8px; color: #98989f; text-transform: uppercase; letter-spacing: .05em; }
+.sub { color: #98989f; font-size: 13px; margin: 0 0 12px; }
+.card { background: #1a1a1e; border: 1px solid #2c2c32; border-radius: 14px; padding: 14px; margin: 14px 0; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+       padding: 5px 0; border-bottom: 1px solid #232329; font-variant-numeric: tabular-nums; }
+.row:last-child { border-bottom: 0; }
+.k { color: #98989f; font-size: 13px; }
+.v { font-weight: 600; font-size: 14px; text-align: right; }
+.ok { color: #30d158; } .bad { color: #ff453a; } .warn { color: #ffd60a; }
+.hint { color: #98989f; font-size: 13px; margin-top: 10px; }
+button { font: inherit; font-weight: 600; padding: 11px 18px; border-radius: 11px; border: 0;
+         background: #0a84ff; color: #fff; }
+button:disabled { background: #2c2c32; color: #7c7c85; }
+.mode-row { display: flex; gap: 10px; }
+.mode-btn { flex: 1; padding: 14px 8px; line-height: 1.35; }
+.mode-btn small { font-weight: 500; opacity: .8; }
+.banner-bad { background: #3a1d1d; border: 1px solid #ff453a; color: #ffb3ad;
+              border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 10px 0; }
+#tabbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 6px;
+          background: #16161a; border-top: 1px solid #2c2c32;
+          padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+#tabbar .tab { flex: 1; background: transparent; color: #98989f; border-radius: 9px; padding: 9px 0; }
+#tabbar .tab.active { color: #0a84ff; background: #232329; }
+.modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .65);
+         display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+.modal-card { background: #1a1a1e; border: 1px solid #2c2c32; border-radius: 16px; padding: 18px; max-width: 420px; }
+.modal-card p { font-size: 14px; color: #d5d5da; }

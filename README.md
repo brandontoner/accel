@@ -9,7 +9,9 @@ a rolling run measures 60–100.
 
 ## Status
 
-📋 **Spec phase** — no application code yet.
+🔨 **Scaffold phase** — spec complete; app shell scaffolded (Task 1 of 13 done).
+Engine modules are stubs pending implementation. The POC and app shell are live at
+https://brandontoner.github.io/accel/
 
 - Feature spec (Kiro format): [`.kiro/specs/measure-acceleration/`](.kiro/specs/measure-acceleration/)
   - `requirements.md` — user stories + EARS acceptance criteria
@@ -31,7 +33,15 @@ give me on my phone?" The POC answers it empirically:
 
 Record the observed rates; they feed the fusion constants in the design doc.
 
+## Running locally
+
+`python -m http.server 8000` from the repo root, then open http://localhost:8000 —
+`localhost` counts as a secure context, so the UI shell runs. Real sensor testing needs
+the HTTPS Pages URL above; pushing to `main` redeploys it automatically.
+
 ## Next step
 
-Open this folder in Kiro and continue the feature spec workflow (review/extend
-`requirements.md` → `design.md` → `tasks.md`), or hand `tasks.md` to an agent to implement.
+Work through `tasks.md` in order (Task 1 scaffold ✅; Tasks 3–5 don't need the driving
+test, Task 6 fusion constants do). The spec is Kiro-format but doesn't require Kiro —
+any agent or human can implement directly from `requirements.md` → `design.md` →
+`tasks.md`.
