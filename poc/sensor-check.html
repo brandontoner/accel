@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Accel — Sensor Check</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+         margin: 0; padding: 14px 14px 48px; background: #0d0d0f; color: #f2f2f7; }
+  h1 { font-size: 21px; margin: 4px 0 2px; }
+  h2 { font-size: 13px; margin: 0 0 8px; color: #98989f; text-transform: uppercase; letter-spacing: .05em; }
+  .sub { color: #98989f; font-size: 13px; margin: 0 0 12px; }
+  .card { background: #1a1a1e; border: 1px solid #2c2c32; border-radius: 14px; padding: 14px; margin: 14px 0; }
+  button { font-size: 16px; font-weight: 600; padding: 11px 18px; border-radius: 11px; border: 0;
+           background: #0a84ff; color: #fff; width: 100%; }
+  button:disabled { background: #2c2c32; color: #7c7c85; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+         padding: 5px 0; border-bottom: 1px solid #232329; font-variant-numeric: tabular-nums; }
+  .row:last-child { border-bottom: 0; }
+  .k { color: #98989f; font-size: 13px; }
+  .v { font-weight: 600; font-size: 14px; text-align: right; }
+  .ok { color: #30d158; } .bad { color: #ff453a; } .warn { color: #ffd60a; }
+  .big { font-size: 32px; font-weight: 700; text-align: center; padding: 10px 0 4px; font-variant-numeric: tabular-nums; }
+  .unit { font-size: 13px; color: #98989f; font-weight: 500; }
+  #secureWarn { display: none; background: #3a1d1d; border: 1px solid #ff453a; color: #ffb3ad;
+                border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<h1>Accel — iPhone sensor check</h1>
+<div class="sub">Diagnostic for the acceleration-timer app. Serve over HTTPS, open in Safari,
+tap the buttons. Test parked first, then while driving safely (passenger recommended).</div>
+<div id="secureWarn">⚠️ Not a secure context — this page needs HTTPS. iOS will not expose
+motion or location sensors here.</div>
+
+<div class="card">
+  <h2>Motion (accelerometer + orientation)</h2>
+  <button id="motionBtn">Enable motion sensors</button>
+  <div style="height:10px"></div>
+  <div class="row"><span class="k">Permission</span><span class="v" id="mPerm">not requested</span></div>
+  <div class="row"><span class="k">Event rate</span><span class="v" id="mHz">–</span></div>
+  <div class="big"><span id="mAlong">0.00</span> <span class="unit">m/s² along dominant axis (gravity removed)</span></div>
+  <div class="row"><span class="k">a.x / a.y / a.z (incl. gravity)</span><span class="v" id="mRaw">–</span></div>
+  <div class="row"><span class="k">Linear a.x / a.y / a.z</span><span class="v" id="mLin">–</span></div>
+  <div class="row"><span class="k">Orientation α / β / γ</span><span class="v" id="mOri">–</span></div>
+  <div class="sub" style="margin:8px 0 0">While accelerating in a straight line the big number
+  should rise/fall with the car. The real app picks the axis from GPS course; this page just
+  shows the dominant horizontal axis so you can see what your mount gives you.</div>
+</div>
+
+<div class="card">
+  <h2>GPS (geolocation)</h2>
+  <button id="gpsBtn">Start GPS</button>
+  <div style="height:10px"></div>
+  <div class="row"><span class="k">Status</span><span class="v" id="gState">idle</span></div>
+  <div class="row"><span class="k">Fix rate (session avg)</span><span class="v" id="gHz">–</span></div>
+  <div class="row"><span class="k">Fixes</span><span class="v" id="gCount">0</span></div>
+  <div class="big"><span id="gSpeed">–</span> <span class="unit" id="gSpeedUnit"></span></div>
+  <div class="row"><span class="k">Accuracy</span><span class="v" id="gAcc">–</span></div>
+  <div class="row"><span class="k">Heading</span><span class="v" id="gHead">–</span></div>
+  <div class="row"><span class="k">Altitude</span><span class="v" id="gAlt">–</span></div>
+  <div class="row"><span class="k">Speed from position deltas</span><span class="v" id="gDelta">–</span></div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 2) => (v == null || Number.isNaN(Number(v))) ? "–" : Number(v).toFixed(d);
+
+if (!window.isSecureContext) $("secureWarn").style.display = "block";
+
+/* ---------------- motion ---------------- */
+const gravity = { x: 0, y: 0, z: 9.81 };  // low-pass estimate, device frame
+let lastT = 0, evCount = 0, firstEv = 0;
+
+function onMotion(e) {
+  const t = performance.now();
+  if (!firstEv) firstEv = t;
+  evCount++;
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) { $("mRaw").textContent = "null (unsupported)"; return; }
+  $("mRaw").textContent = `${fmt(a.x)} / ${fmt(a.y)} / ${fmt(a.z)}`;
+
+  // one-pole gravity estimate, tau ~ 0.7 s
+  const dt = lastT ? Math.min((t - lastT) / 1000, 0.1) : 0.016;
+  lastT = t;
+  const alpha = dt / 0.7;
+  gravity.x += alpha * (a.x - gravity.x);
+  gravity.y += alpha * (a.y - gravity.y);
+  gravity.z += alpha * (a.z - gravity.z);
+
+  const lin = { x: a.x - gravity.x, y: a.y - gravity.y, z: a.z - gravity.z };
+  $("mLin").textContent = `${fmt(lin.x)} / ${fmt(lin.y)} / ${fmt(lin.z)}`;
+  // diagnostic only: dominant horizontal axis (phone may be portrait or landscape)
+  $("mAlong").textContent = fmt(Math.abs(lin.y) >= Math.abs(lin.x) ? lin.y : lin.x);
+}
+
+function onOrient(e) {
+  if (e.alpha == null) { $("mOri").textContent = "unavailable"; return; }
+  $("mOri").textContent = `${fmt(e.alpha, 0)}° / ${fmt(e.beta, 0)}° / ${fmt(e.gamma, 0)}°`;
+}
+
+$("motionBtn").addEventListener("click", async () => {
+  const perm = $("mPerm");
+  try {
+    if (typeof DeviceMotionEvent !== "undefined" &&
+        typeof DeviceMotionEvent.requestPermission === "function") {
+      const r = await DeviceMotionEvent.requestPermission();   // MUST be in this gesture
+      perm.textContent = r;
+      perm.className = "v " + (r === "granted" ? "ok" : "bad");
+      if (r !== "granted") return;
+    } else {
+      perm.textContent = "no gesture needed";
+      perm.className = "v ok";
+    }
+    if (typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission === "function") {
+      try {
+        const r2 = await DeviceOrientationEvent.requestPermission();
+        if (r2 !== "granted") perm.textContent += " (orientation denied)";
+      } catch (_) { /* orientation optional */ }
+    }
+    window.addEventListener("devicemotion", onMotion);
+    window.addEventListener("deviceorientation", onOrient);
+    $("motionBtn").disabled = true;
+    $("motionBtn").textContent = "Motion listening…";
+    setInterval(() => {
+      const secs = (performance.now() - firstEv) / 1000;
+      $("mHz").textContent = firstEv && secs > 0 ? fmt(evCount / secs, 1) + " Hz" : "–";
+    }, 500);
+  } catch (err) {
+    perm.textContent = "error: " + err.message;
+    perm.className = "v bad";
+  }
+});
+
+/* ---------------- gps ---------------- */
+const fixTimes = [];
+let fixes = 0, lastPos = null;
+
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371000, toRad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * toRad, dLon = (lon2 - lon1) * toRad;
+  const h = Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+function onFix(p) {
+  fixes++;
+  fixTimes.push(p.timestamp);
+  const c = p.coords;
+  $("gState").textContent = "active"; $("gState").className = "v ok";
+  $("gCount").textContent = String(fixes);
+  $("gAcc").textContent = fmt(c.accuracy, 1) + " m";
+  $("gHead").textContent = c.heading == null ? "unavailable" : fmt(c.heading, 0) + "°";
+  $("gAlt").textContent = c.altitude == null ? "–" : fmt(c.altitude, 1) + " m";
+
+  if (c.speed == null) {
+    $("gSpeed").textContent = "unavailable";
+    $("gSpeedUnit").textContent = "(first fix or stationary)";
+  } else {
+    $("gSpeed").textContent = fmt(c.speed, 2);
+    $("gSpeedUnit").textContent = "m/s = " + fmt(c.speed * 2.23694, 1) + " mph";
+  }
+
+  if (lastPos) {
+    const dt = (p.timestamp - lastPos.t) / 1000;
+    if (dt > 0) {
+      const v = haversine(lastPos.lat, lastPos.lon, c.latitude, c.longitude) / dt;
+      $("gDelta").textContent = fmt(v, 2) + " m/s (" + fmt(v * 2.23694, 1) + " mph)";
+    }
+  }
+  lastPos = { t: p.timestamp, lat: c.latitude, lon: c.longitude };
+
+  if (fixTimes.length > 1) {
+    const span = (fixTimes[fixTimes.length - 1] - fixTimes[0]) / 1000;
+    $("gHz").textContent = span > 0 ? fmt((fixTimes.length - 1) / span, 2) + " Hz" : "–";
+  }
+}
+
+function onFixErr(e) {
+  $("gState").textContent = "error " + e.code + ": " + e.message;
+  $("gState").className = "v bad";
+}
+
+$("gpsBtn").addEventListener("click", () => {
+  if (!("geolocation" in navigator)) {
+    $("gState").textContent = "geolocation unsupported";
+    $("gState").className = "v bad";
+    return;
+  }
+  $("gState").textContent = "requesting…"; $("gState").className = "v warn";
+  navigator.geolocation.watchPosition(onFix, onFixErr,
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+});
+</script>
+</body>
+</html>
