@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accel — unit tests</title>
+<style>
+  body { font: 14px/1.5 ui-monospace, monospace; background:#0d0d0f; color:#f2f2f7; padding:16px; }
+  #summary { font-size:18px; font-weight:700; margin-bottom:12px; }
+  .pass { color:#30d158; } .fail { color:#ff453a; }
+  pre { white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div id="summary">running…</div>
+<pre id="results"></pre>
+<script type="module">
+import { deriveForwardAccel, createFusion } from '../js/fusion.js';
+import { crossingTime, createDistanceTracker, computeMetrics, haversineM, MPH_TO_MS } from '../js/metrics.js';
+import { createEngine } from '../js/runEngine.js';
+
+const results = [];
+let pass = 0, fail = 0;
+function check(name, cond, detail = '') {
+  if (cond) { pass++; results.push('PASS  ' + name); }
+  else { fail++; results.push('FAIL  ' + name + (detail ? '  ::  ' + detail : '')); }
+}
+function near(name, actual, expected, tol) {
+  check(name, actual != null && Math.abs(actual - expected) <= tol,
+    `got ${actual == null ? 'null' : actual.toFixed(3)}, want ${expected} ±${tol}`);
+}
+
+// ── 1. forward-axis self-calibration ───────────────────────────────────────
+{
+  let r = deriveForwardAccel(5, 4, 0);            // accel forward, GPS rising → +
+  check('axis: forward accel locks +', r.axisSign === 1 && Math.abs(r.aLong - 5) < 1e-9, JSON.stringify(r));
+  r = deriveForwardAccel(-5, 4, 0);               // device axis points backward → flip
+  check('axis: backward axis flips to +', r.axisSign === -1 && Math.abs(r.aLong - 5) < 1e-9, JSON.stringify(r));
+  r = deriveForwardAccel(-5, -4, 1);              // braking, backward axis → aLong negative
+  check('axis: braking stays negative', Math.abs(r.aLong + 5) < 1e-9, JSON.stringify(r));
+  r = deriveForwardAccel(0.1, 0.1, 0);           // both too weak → undetermined
+  check('axis: weak signal undetermined', r.aLong === null && r.axisSign === 0, JSON.stringify(r));
+  r = deriveForwardAccel(6, 0.1, -1);            // weak GPS deriv → hold prior sign (−1)
+  check('axis: holds prior sign when signal weak', r.axisSign === -1 && Math.abs(r.aLong + 6) < 1e-9, JSON.stringify(r));
+}
+
+// ── 2. fusion tracks a constant-accel run with GPS anchors ─────────────────
+{
+  const f = createFusion({ fusionK: 0.2 });
+  const a = 6;
+  let t = 0;
+  // 5 s at 100 Hz motion, GPS fix every 1 s carrying the true speed.
+  for (let i = 0; i <= 500; i++) {
+    f.updateMotion(t, a);
+    if (i % 100 === 0) f.updateGpsFix(t, a * t / 1000);
+    t += 10;
+  }
+  const trueV = a * 5;
+  near('fusion: v̂ ≈ true after 5 s', f.speed(), trueV, 1.5);
+}
+{
+  // Multipath spike rejection: a closely-spaced fix jumping >12 m/s from the
+  // last accepted GPS speed is rejected (v̂ not dragged); a legitimate re-acquire
+  // after a GPS gap is accepted. (Replaces the old fix-to-v̂ suspect logic, which
+  // false-froze during normal convergence lag — caught by unit test.)
+  const f = createFusion({ fusionK: 0.5 });
+  f.updateGpsFix(0, 10);                       // accept → v̂=5
+  const v0 = f.speed();
+  f.updateGpsFix(500, 99);                    // gap 500ms, |99−10|=89>12 → spike
+  check('fusion: spike flagged suspect', f.isGpsSuspect(), '');
+  check('fusion: spike not anchored', Math.abs(f.speed() - v0) < 1e-9, `v̂ ${v0}→${f.speed()}`);
+  f.updateGpsFix(1000, 10.5);                 // gap 500ms, |10.5−10|=0.5 → accept
+  check('fusion: recovers after spike', !f.isGpsSuspect(), '');
+  check('fusion: anchors after recovery', Math.abs(f.speed() - (v0 + 0.5 * (10.5 - v0))) < 1e-9, `v̂=${f.speed()}`);
+  const f2 = createFusion({ fusionK: 0.5 });
+  f2.updateGpsFix(0, 5);                      // v̂=2.5
+  f2.updateGpsFix(5000, 30);                 // gap 5000ms ≥2000 → skip spike check
+  check('fusion: post-gap re-acquire accepted', !f2.isGpsSuspect() && f2.speed() > 5, `v̂=${f2.speed()}`);
+}
+
+// ── 3. crossing interpolation ──────────────────────────────────────────────
+{
+  const samples = [];
+  for (let t = 0; t <= 10000; t += 100) samples.push({ t, val: t / 1000 * 2 });  // v = 2t(s)
+  near('crossing: linear ramp hits 10 at t=5000', crossingTime(samples, 10), 5000, 1);
+  check('crossing: never-crossed → null', crossingTime(samples, 100) === null, '');
+}
+
+// ── 4. distance tracker: no double-count, zero offset ──────────────────────
+{
+  const d = createDistanceTracker();
+  // 0.001° lat ≈ 111.32 m per 0.001°
+  d.addFix(0, 34.000, -117.000);
+  d.addFix(1000, 34.001, -117.000);          // +111.32 m
+  near('dist: haversine accumulates', d.base, 111.32, 0.5);
+  const e1 = d.estimate(1500, 10);            // +10 m/s * 0.5 s = +5
+  near('dist: dead reckoning between fixes', e1, 116.32, 0.5);
+  d.markZero(1000, 10);                       // zero at t=1000 (at/after last fix)
+  near('dist: markZero → distance since t0', d.estimate(2000, 10), 10, 0.5);
+}
+
+// ── 5. engine: standing 0–60/0–100/1000ft/¼-mile (constant accel) ──────────
+function simulate(engine, a, durationMs, { startSpeedMs = 0 } = {}) {
+  const lat0 = 34.0, M_PER_DEG = 111320;
+  let t = 0, nextGps = 0, completed = null;
+  engine.on('complete', r => { completed = r; });
+  engine.feedGps({ t: 0, speedMs: startSpeedMs, accuracyM: 10, lat: lat0, lon: -117 });  // arm gate
+  while (t <= durationMs && engine.state() !== 'COMPLETE') {
+    engine.feedMotion(t, a);
+    if (t >= nextGps) {
+      const secs = t / 1000;
+      const v = startSpeedMs + a * secs;
+      const dist = startSpeedMs * secs + 0.5 * a * secs * secs;
+      engine.feedGps({ t, speedMs: v, accuracyM: 10, lat: lat0 + dist / M_PER_DEG, lon: -117 });
+      nextGps += 1000;
+    }
+    t += 10;
+  }
+  return completed;
+}
+{
+  const eng = createEngine({});
+  eng.arm('standing');
+  const run = simulate(eng, 6, 12000);
+  check('engine standing: completed all targets', run != null, 'no complete event');
+  if (run) {
+    // t0 = accel onset (~0 in this synthetic), so metrics are measured from launch.
+    near('engine standing: 0–60', run.metrics.mph0to60, 26.8224 / 6, 0.3);
+    near('engine standing: 0–100', run.metrics.mph0to100, 44.704 / 6, 0.3);
+    near('engine standing: 1000 ft', run.metrics.ft1000, Math.sqrt(304.8 / 3), 0.35);
+    near('engine standing: ¼ mile', run.metrics.quarterMi, Math.sqrt(402.336 / 3), 0.35);
+    check('engine standing: t0 auto', run.t0.source === 'auto', run.t0.source);
+    check('engine standing: not degraded', !run.quality.degraded, '');
+  }
+}
+
+// ── 6. engine: rolling 60–100 ──────────────────────────────────────────────
+{
+  const eng = createEngine({});
+  eng.arm('rolling');
+  const run = simulate(eng, 4, 14000);
+  check('engine rolling: completed', run != null, 'no complete event');
+  if (run) {
+    const t60 = 26.8224 / 4, t100 = 44.704 / 4;
+    near('engine rolling: 60–100', run.metrics.mph60to100, t100 - t60, 0.3);
+    check('engine rolling: only 60–100 metric', run.metrics.mph0to60 === undefined, JSON.stringify(run.metrics));
+  }
+}
+{
+  // Hysteresis: arm while already ≥60 → no t0 until it drops below and re-crosses.
+  const eng = createEngine({});
+  eng.arm('rolling');
+  eng.feedGps({ t: 0, speedMs: 30, accuracyM: 10, lat: 34, lon: -117 });   // 30 m/s ≈ 67 mph ≥ 60
+  let t = 0;
+  for (let i = 0; i < 100; i++) { eng.feedMotion(t, 0); t += 10; }          // hold ~67 mph
+  check('engine rolling hysteresis: no t0 while above 60', eng.state() === 'ARMED', eng.state());
+  // decelerate to 50 m/s then accelerate past 26.82... (use m/s: drop to 25, rise past 26.8224)
+  for (let i = 0; i < 200; i++) { eng.feedGps({ t, speedMs: 25, accuracyM: 10, lat: 34, lon: -117 }); eng.feedMotion(t, 0); t += 10; }
+  for (let i = 0; i < 200 && eng.state() !== 'RUNNING'; i++) { eng.feedGps({ t, speedMs: 25 + i * 0.05, accuracyM: 10, lat: 34, lon: -117 }); eng.feedMotion(t, 0); t += 10; }
+  check('engine rolling hysteresis: t0 on re-crossing', eng.state() === 'RUNNING', eng.state());
+}
+
+// ── 7. engine: invalidation + degradation ──────────────────────────────────
+{
+  const eng = createEngine({});
+  let invalid = null, completed = false;
+  eng.on('invalid', d => { invalid = d.reason; });
+  eng.on('complete', () => { completed = true; });
+  eng.arm('standing');
+  eng.feedGps({ t: 0, speedMs: 0, accuracyM: 10, lat: 34, lon: -117 });
+  let t = 0;
+  for (let i = 0; i < 300; i++) { eng.feedMotion(t, 6); t += 10; }          // launch + run
+  check('engine invalid: running before invalidate', eng.state() === 'RUNNING', eng.state());
+  eng.invalidate('backgrounded');
+  check('engine invalid: state INVALID', eng.state() === 'INVALID', eng.state());
+  check('engine invalid: reason propagated', invalid === 'backgrounded', invalid);
+  check('engine invalid: no complete emitted', !completed, '');
+}
+{
+  const eng = createEngine({});
+  let degradedReason = null;
+  eng.on('degraded', r => { degradedReason = r; });
+  eng.arm('standing');
+  eng.feedGps({ t: 0, speedMs: 0, accuracyM: 10, lat: 34, lon: -117 });
+  let t = 0;
+  for (let i = 0; i < 100; i++) { eng.feedMotion(t, 6); t += 10; }
+  t += 800;                                    // 800 ms motion gap (> 500 ms)
+  eng.feedMotion(t, 6);
+  check('engine degraded: motion gap flagged', degradedReason != null, String(degradedReason));
+}
+{
+  // poor GPS accuracy mid-run → degraded
+  const eng = createEngine({});
+  let deg = false;
+  eng.on('degraded', () => { deg = true; });
+  eng.arm('standing');
+  eng.feedGps({ t: 0, speedMs: 0, accuracyM: 10, lat: 34, lon: -117 });
+  eng.feedMotion(0, 6);
+  eng.feedGps({ t: 1000, speedMs: 6, accuracyM: 80, lat: 34.0001, lon: -117 });  // 80 m > 50
+  check('engine degraded: poor GPS flagged', deg, '');
+}
+
+// ── 8. manual t0 ───────────────────────────────────────────────────────────
+{
+  const eng = createEngine({});
+  eng.arm('standing');
+  eng.feedGps({ t: 0, speedMs: 0, accuracyM: 10, lat: 34, lon: -117 });
+  eng.feedMotion(0, 0);
+  const ok = eng.manualT0(50);
+  check('manual t0: accepted while ARMED', ok && eng.state() === 'RUNNING', eng.state());
+}
+
+// ── render ─────────────────────────────────────────────────────────────────
+const sum = document.getElementById('summary');
+sum.textContent = `${pass} passed, ${fail} failed`;
+sum.className = fail ? 'fail' : 'pass';
+document.getElementById('results').textContent = results.join('\n');
+window.__TESTS__ = { pass, fail, results };
+</script>
+</body>
+</html>

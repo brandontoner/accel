@@ -90,27 +90,37 @@ Because attitude is re-estimated continuously, mount slip self-corrects once mov
 
 **GPS (`gps.js`).** `watchPosition` with `enableHighAccuracy: true, maximumAge: 0`. Every
 fix iOS delivers is kept (Requirement 10.4). Fixes with accuracy > 50 m are excluded from
-fusion but counted for quality stats. `coords.speed` (m/s, Doppler) is cross-checked
-against haversine Δposition/Δt; a sustained mismatch > 3 m/s flags the fix as suspect and
-pauses anchoring briefly.
+fusion but counted for quality stats. Sanity checking is **fix-to-fix**, not fix-to-v̂: a
+closely-spaced fix (<2 s) whose speed jumps >12 m/s from the last accepted fix is multipath
+and is rejected; across a ≥2 s gap (GPS dropout) the next fix is always accepted, since the
+speed may have legitimately changed. (An earlier fix-to-v̂ mismatch rule false-froze the
+estimate during normal convergence lag — v̂ trails GPS while the axis sign locks — caught by
+unit test; see Testing Strategy.)
 
 **Fusion (`fusion.js`).** Complementary filter on speed:
 
 ```
 per motion sample (dt ≈ 10-16 ms):   v̂ ← v̂ + a_long · dt
-per valid GPS fix:                   v̂ ← v̂ + k · (v_gps − v̂),   k ≈ 0.15-0.3 (tune on device)
+per accepted GPS fix:                v̂ ← v̂ + k · (v_gps − v̂),   k ≈ 0.5 (tune on device)
 ```
 
 Accelerometer bias (~0.02 m/s²) accumulates to ~0.2 m/s over 10 s; GPS anchoring bounds
 that drift. Between fixes, `v̂` also drives dead reckoning for distance interpolation.
+k ≈ 0.5 (higher than the originally sketched 0.15–0.3) tracks the accurate Doppler speed
+tightly despite the ~1 Hz fix rate; the accelerometer supplies the high-rate shape between
+fixes. The forward-axis sign for `a_long` self-calibrates against the GPS speed derivative
+(`deriveForwardAccel`); the derivative window must span ≥2 fixes (3 s) or it never sees two
+points at ~1 Hz and the sign never locks (unit-test-caught).
 
 ### Run engine and targets
 
-The engine owns the state machine above. In **Standing** mode it detects t0 (launch:
-fused speed crossing 1.0 mph upward with a_long ≥ 0.5 m/s² sustained 0.3 s, or a manual
-tap) and tracks four speed/distance targets. In **Rolling** mode t0 is the upward 60 mph
-crossing (with hysteresis: a downward crossing re-arms; a manual tap at ≥ 58 mph is
-accepted).
+The engine owns the state machine above. In **Standing** mode it detects t0 at the **onset
+of sustained acceleration** (|a_long| ≥ 0.5 m/s² held 0.3 s; t0 is timestamped at the onset,
+the true launch instant), or a manual tap. (Refined by unit testing: an earlier
+fused-speed-crossing trigger was unreliable because v̂ lags ~1 s while the forward-axis sign
+locks, mis-timing t0 by up to ~1 s.) It then tracks four speed/distance targets. In
+**Rolling** mode t0 is the upward 60 mph crossing (with hysteresis: a downward crossing
+re-arms; a manual tap at ≥ 58 mph is accepted).
 
 **Crossing detection:** for each target, find the sample pair bracketing the threshold
 and linearly interpolate the crossing instant — resolution ±10–16 ms from the motion
@@ -214,9 +224,15 @@ Settings = {
    ±0.02 m/s² — better than the ~0.02 m/s² *bias* budgeted above (this is random noise,
    which partially cancels in integration; true bias is measured in field validation).
    GPS while parked: accuracy 7.6 m, 0.45 Hz session fix rate, altitude 141.4 m.
-   `coords.speed` and `heading` were null — expected while stationary; **driving test
-   pending**, and whether `coords.speed` populates while moving is the one open input
-   to the fusion constants.
+   `coords.speed` and `heading` were null while parked — expected. **Driving test
+   (2026-12-29, in-car):** `coords.speed` populates reliably while moving —
+   28.3 m/s (63.3 mph) @ 2.1 m accuracy and 29.4 m/s (65.7 mph) @ 13.9 m accuracy
+   captured on the live app; motion held 50–58 Hz. The GPS-anchor fusion strategy is
+   confirmed. Two design refinements follow: (1) `fusionK ≈ 0.2` is the starting
+   anchor constant; (2) the forward-axis sign for `a_long` is resolved by
+   self-calibration against the GPS speed derivative (`deriveForwardAccel`) rather
+   than magnetometer/attitude math — mount orientation is unknown and the GPS
+   derivative pins the travel direction, so no compass is required.
 4. **Field validation (manual, documented here rather than as a Kiro task).** Real runs
    compared against a reference (published times or a second device); tune `fusionK` and
    launch thresholds; record achieved accuracy in the README.

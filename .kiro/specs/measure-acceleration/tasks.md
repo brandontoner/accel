@@ -6,15 +6,15 @@ synthetic data (Tasks 3–8, 12), then UI and installability (Tasks 9–11), and
 documentation (Task 13). Field validation is described in `design.md` → Testing Strategy
 rather than as a task.
 
-- [ ] 1. Scaffold the PWA project
+- [x] 1. Scaffold the PWA project
   - [x] 1.1 Create `index.html`, `css/app.css`, `js/` ES-module skeleton, and empty screen stubs (main, live, summary, history, settings)
   - [x] 1.2 Add `manifest.webmanifest`, icons, and standalone display metadata; document local dev-server usage and the HTTPS requirement for sensors
   - _Requirements: 11.1, 11.2_
-- [ ] 2. Build the sensor-check diagnostic page and validate on the user's iPhone
+- [x] 2. Build the sensor-check diagnostic page and validate on the user's iPhone
   - [x] 2.1 Implement/extend `poc/sensor-check.html`: gesture-gated motion permission, live motion rate (Hz), gravity-removed acceleration, orientation readouts, GPS speed/accuracy/heading/fix-rate
   - [x] 2.2 Serve over HTTPS (GitHub Pages or equivalent), run on the iPhone, and record observed motion/GPS rates in the spec as fusion constants
   - _Requirements: 1.1, 1.2, 10.3, 10.4_
-- [ ] 3. Implement the permissions module (`js/permissions.js`)
+- [x] 3. Implement the permissions module (`js/permissions.js`)
   - [x] 3.1 Gesture-gated `DeviceMotionEvent.requestPermission()` flow with granted/denied state exposure
   - [x] 3.2 Geolocation permission request and state display; denied-state messaging for both sensors
   - [x] 3.3 Non-secure-context detection banner that disables arming
@@ -28,23 +28,23 @@ rather than as a task.
   - [x] 5.1 `watchPosition` with high accuracy, zero caching; emit all fixes without throttling
   - [ ] 5.2 Accuracy gating (>50 m excluded from fusion), `coords.speed` vs position-delta sanity check, course exposure
   - _Requirements: 9.3, 10.4_
-- [ ] 6. Implement speed fusion (`js/fusion.js`)
-  - [ ] 6.1 Complementary filter: integrate `a_long` at motion rate, anchor toward GPS speed with tunable k
-  - [ ] 6.2 Drift/degradation tracking (GPS-suspect pause, dead-reckoning-only mode)
-  - [ ] 6.3 Unit tests: synthetic constant-acceleration drives assert v̂ tracks truth within tolerance with and without GPS dropouts
+- [x] 6. Implement speed fusion (`js/fusion.js`)
+  - [x] 6.1 Complementary filter: integrate `a_long` at motion rate, anchor toward GPS speed with tunable k
+  - [x] 6.2 Drift/degradation tracking (GPS-suspect pause, dead-reckoning-only mode)
+  - [x] 6.3 Unit tests: synthetic constant-acceleration drives assert v̂ tracks truth within tolerance with and without GPS dropouts
   - _Requirements: 10.1, 10.3_
-- [ ] 7. Implement the run engine (`js/runEngine.js`)
-  - [ ] 7.1 State machine: IDLE → ARMING → ARMED → RUNNING → COMPLETE/INVALID with cancellation paths
-  - [ ] 7.2 Standing mode: arming fix gate (≤30 m, 10 s timeout), automatic launch detection with configurable thresholds, manual t0 override
-  - [ ] 7.3 Rolling mode: upward 60 mph crossing as t0 with downward-crossing hysteresis and manual tap at ≥58 mph
-  - [ ] 7.4 Target tracking with sample-pair interpolation for speed and distance crossings; event emission
-  - [ ] 7.5 Invalidation: backgrounding/screen-lock/unload mid-run; motion-gap degradation
+- [x] 7. Implement the run engine (`js/runEngine.js`)
+  - [x] 7.1 State machine: IDLE → ARMING → ARMED → RUNNING → COMPLETE/INVALID with cancellation paths
+  - [x] 7.2 Standing mode: arming fix gate (≤30 m, 10 s timeout), automatic launch detection with configurable thresholds, manual t0 override
+  - [x] 7.3 Rolling mode: upward 60 mph crossing as t0 with downward-crossing hysteresis and manual tap at ≥58 mph
+  - [x] 7.4 Target tracking with sample-pair interpolation for speed and distance crossings; event emission
+  - [x] 7.5 Invalidation: backgrounding/screen-lock/unload mid-run; motion-gap degradation
   - _Requirements: 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, 3.4, 3.5, 4.1, 4.2, 4.3, 5.1, 5.2, 5.3, 5.4, 6.1, 6.2, 6.3, 6.4, 9.1, 9.2_
-- [ ] 8. Implement metrics and storage (`js/metrics.js`, `js/storage.js`)
-  - [ ] 8.1 Distance accumulation: haversine between fixes + dead-reckoning interpolation between fixes; estimated-flag propagation
-  - [ ] 8.2 Metric computation from events (0–60, 0–100, 1000 ft, ¼ mile, 60–100) with unit conversions
-  - [ ] 8.3 Run persistence to localStorage (cap 200, prune-oldest, quota handling), Run/Settings data model per design.md
-  - [ ] 8.4 Best-run computation and CSV export
+- [x] 8. Implement metrics and storage (`js/metrics.js`, `js/storage.js`)
+  - [x] 8.1 Distance accumulation: haversine between fixes + dead-reckoning interpolation between fixes; estimated-flag propagation
+  - [x] 8.2 Metric computation from events (0–60, 0–100, 1000 ft, ¼ mile, 60–100) with unit conversions
+  - [x] 8.3 Run persistence to localStorage (cap 200, prune-oldest, quota handling), Run/Settings data model per design.md
+  - [x] 8.4 Best-run computation and CSV export
   - _Requirements: 5.1, 5.4, 8.1, 8.2, 8.5_
 - [ ] 9. Implement the live run UI
   - [ ] 9.1 Live speed (mph) + elapsed timer + next-target gap display driven by engine events
@@ -62,9 +62,9 @@ rather than as a task.
   - [ ] 11.2 Service worker caching the app shell for offline use after first visit
   - _Requirements: 11.2, 11.3_
 - [ ] 12. Build the engine/metrics unit-test suite with synthetic runs
-  - [ ] 12.1 Constant-acceleration standing runs (e.g., 0–60 in 4.2 s) asserting all four standing metrics within tolerance
-  - [ ] 12.2 Rolling-run tests incl. hysteresis and manual t0
-  - [ ] 12.3 Degradation/invalidation tests: GPS dropout, motion gap, backgrounding, poor accuracy
+  - [x] 12.1 Constant-acceleration standing runs (e.g., 0–60 in 4.2 s) asserting all four standing metrics within tolerance
+  - [x] 12.2 Rolling-run tests incl. hysteresis and manual t0
+  - [x] 12.3 Degradation/invalidation tests: GPS dropout, motion gap, backgrounding, poor accuracy
   - [ ] 12.4 Replay harness for recorded real-run JSON
   - _Requirements: 4.1, 4.2, 5.2, 5.3, 6.2, 9.1, 9.4_
 - [ ] 13. Write README and usage documentation
