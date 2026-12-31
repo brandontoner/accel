@@ -64,3 +64,15 @@ button.secondary:disabled { background: #1a1a1e; color: #5c5c66; }
 .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 15; }
 .flash.on { animation: flashfade .35s ease-out; }
 @keyframes flashfade { 0% { opacity: .55; } 100% { opacity: 0; } }
+
+/* ── keep-screen-on toggle ── */
+.toggle-row { align-items: center; }
+.switch { position: relative; display: inline-block; width: 51px; height: 31px; flex-shrink: 0; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider { position: absolute; cursor: pointer; inset: 0; background: #39393d;
+          border-radius: 999px; transition: background .2s; }
+.slider::before { content: ""; position: absolute; height: 27px; width: 27px; left: 2px; top: 2px;
+          background: #fff; border-radius: 50%; transition: transform .2s; }
+.switch input:checked + .slider { background: #30d158; }
+.switch input:checked + .slider::before { transform: translateX(20px); }
+.switch input:disabled + .slider { opacity: .4; cursor: not-allowed; }

@@ -75,16 +75,57 @@ function flash() {
   el.classList.add('on');
 }
 
-// ── screen wake lock (Safari 16.4+; re-acquire after interruptions) ──────────
-let wakeLock = null;
-async function acquireWakeLock() {
-  try {
-    if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
-  } catch { wakeLock = null; }
+// ── screen wake lock (Safari 16.4+). Held while a run is active OR the user's
+// "keep screen on" toggle is on. The browser auto-releases the lock when the
+// page is hidden (or on low battery); the visibilitychange + release handlers
+// re-acquire it, so reporting keeps flowing instead of pausing with the screen.
+let screenLock = null;
+let screenOnWanted = false;   // user toggle (persisted)
+let runWantsLock = false;     // true while a run is active
+const wakeLockSupported = ('wakeLock' in navigator);
+
+function screenLockShouldHold() { return screenOnWanted || runWantsLock; }
+
+async function syncScreenLock() {
+  if (!wakeLockSupported) return;
+  if (screenLockShouldHold() && !screenLock) {
+    try {
+      screenLock = await navigator.wakeLock.request('screen');
+      screenLock.addEventListener('release', () => { screenLock = null; });
+    } catch { screenLock = null; }
+  } else if (!screenLockShouldHold() && screenLock) {
+    try { await screenLock.release(); } catch { /* already released */ }
+    screenLock = null;
+  }
 }
-function releaseWakeLock() {
-  try { if (wakeLock) wakeLock.release(); } catch { /* already gone */ }
-  wakeLock = null;
+
+function bindScreenToggle() {
+  const t = document.getElementById('screenOnToggle');
+  if (!t) return;
+  if (!wakeLockSupported) {
+    t.disabled = true;
+    const hint = document.getElementById('screenOnHint');
+    if (hint) {
+      hint.textContent = 'This browser doesn\'t support the Screen Wake Lock API (needs iOS 16.4+). ' +
+        'Instead use Settings → Display & Brightness → Auto-Lock → Never.';
+      hint.hidden = false;
+    }
+    return;
+  }
+  screenOnWanted = storeGet('accel.screenOn') === '1';
+  t.checked = screenOnWanted;
+  t.addEventListener('change', () => {
+    screenOnWanted = t.checked;
+    storeSet('accel.screenOn', screenOnWanted ? '1' : '0');
+    syncScreenLock();
+  });
+  // Best-effort acquire on load if it was left on; iOS may require a gesture,
+  // so retry on the first tap if the initial request didn't stick.
+  syncScreenLock();
+  if (screenOnWanted && !screenLock) {
+    const retry = () => { syncScreenLock(); document.removeEventListener('pointerdown', retry); };
+    document.addEventListener('pointerdown', retry);
+  }
 }
 
 // ── shell ────────────────────────────────────────────────────────────────────
@@ -100,6 +141,8 @@ export function initUI() {
     storeSet('accel.disclaimerAck', '1');
     document.getElementById('disclaimer').hidden = true;
   });
+
+  bindScreenToggle();
 }
 
 export function showScreen(id) {
@@ -246,12 +289,9 @@ export function bindRunControls() {
     });
   });
 
-  // Re-acquire the wake lock when returning to a run in progress.
+  // Re-acquire the wake lock when returning to the page (run or toggle wants it).
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && engine) {
-      const s = engine.state();
-      if (s === 'ARMING' || s === 'ARMED' || s === 'RUNNING') acquireWakeLock();
-    }
+    if (document.visibilityState === 'visible') syncScreenLock();
   });
 }
 
@@ -300,12 +340,11 @@ function startRun(mode) {
     beep(660, 220);
     saveRun(run);
     showSummary(run);
-    releaseWakeLock();
+    runWantsLock = false; syncScreenLock();
     stopLive();
   });
   engine.on('invalid', d => {
     toast('Run invalidated: ' + d.reason);
-    releaseWakeLock();
     stopLive();
     resetRunUI();
   });
@@ -316,7 +355,7 @@ function startRun(mode) {
   document.getElementById('modeRolling').disabled = true;
   document.getElementById('runPanel').hidden = false;
   document.getElementById('summaryCard').hidden = true;
-  acquireWakeLock();
+  runWantsLock = true; syncScreenLock();
   startLive();
   renderRunState(engine.state());
   renderTargets();
@@ -400,6 +439,7 @@ function showSummary(run) {
 function resetRunUI() {
   engine = null;
   motion.setRunActive(false);
+  runWantsLock = false; syncScreenLock();
   t0At = null;
   firedTargets = {};
   stopLive();

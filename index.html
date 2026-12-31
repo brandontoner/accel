@@ -53,6 +53,14 @@ URL, not a local file or plain-HTTP host.</div>
 
   <div class="card">
     <h2>Sensors</h2>
+    <div class="row toggle-row">
+      <span class="k">Keep screen on</span>
+      <label class="switch">
+        <input type="checkbox" id="screenOnToggle">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div id="screenOnHint" class="hint" hidden></div>
     <div class="btn-row">
       <button id="btnMotion">Enable motion</button>
       <button id="btnGps">Start GPS</button>
