@@ -74,10 +74,15 @@ stateDiagram-v2
 ### Sensor pipeline
 
 **Motion (`motion.js`).** On iOS, `event.accelerationIncludingGravity` *includes* gravity
-(unlike Android's `acceleration`), so gravity is estimated by low-pass filtering
-(~0.7 s time constant) while the vehicle is stationary, then subtracted per sample.
-The filter is initialized from the first sample rather than a hardcoded guess, since the
-device-frame gravity sign varies with mount orientation.
+(unlike Android's `acceleration`), so gravity is estimated by low-pass filtering (~0.7 s
+time constant, renormalized to standard g) and subtracted per sample. The filter is
+initialized from the first sample rather than a hardcoded guess, since the device-frame
+gravity sign varies with mount orientation. It **tracks device orientation whenever no run
+is active** — re-orienting the phone re-calibrates it — and freezes during a run except for
+tiny stationary corrections (re-estimating gravity under acceleration would eat the signal).
+A residual-magnitude-only freeze was the first attempt and was wrong: re-orienting the phone
+while idle left gravity stuck at the old orientation and |a| read √2·g ≈ 13.9 m/s² (caught
+in the field, now regression-tested).
 `deviceorientation` (alpha/beta/gamma) yields the device→earth rotation matrix; the
 gravity-removed acceleration is rotated into earth frame. The longitudinal component
 `a_long` is taken along the direction of travel:

@@ -39,3 +39,28 @@ button:disabled { background: #2c2c32; color: #7c7c85; }
 .modal[hidden] { display: none; }
 .modal-card { background: #1a1a1e; border: 1px solid #2c2c32; border-radius: 16px; padding: 18px; max-width: 420px; }
 .modal-card p { font-size: 14px; color: #d5d5da; }
+
+/* ── live run panel ── */
+.live-speed { font-size: 64px; font-weight: 800; text-align: center; line-height: 1.1;
+              font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.live-speed small { font-size: 20px; font-weight: 600; color: #98989f; }
+.run-state { text-align: center; font-size: 14px; font-weight: 600; margin: 6px 0 12px; color: #98989f; }
+.state-arming { color: #ffd60a; } .state-armed { color: #0a84ff; }
+.state-running { color: #30d158; } .state-complete { color: #30d158; } .state-invalid { color: #ff453a; }
+.target-row { display: flex; justify-content: space-between; padding: 5px 0;
+              border-bottom: 1px solid #232329; font-variant-numeric: tabular-nums; font-size: 14px; }
+.target-row:last-child { border-bottom: 0; }
+.target-row.hit { color: #30d158; }
+.target-row span:first-child { color: #98989f; } .target-row.hit span:first-child { color: #30d158; }
+button.secondary { background: #2c2c32; color: #f2f2f7; }
+button.secondary:disabled { background: #1a1a1e; color: #5c5c66; }
+.warn-text { color: #ffd60a; }
+
+/* ── toast + flash ── */
+.toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);
+         background: #2c2c32; border: 1px solid #3a3a42; color: #f2f2f7;
+         padding: 10px 16px; border-radius: 12px; font-size: 14px; max-width: 90%;
+         z-index: 20; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+.flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 15; }
+.flash.on { animation: flashfade .35s ease-out; }
+@keyframes flashfade { 0% { opacity: .55; } 100% { opacity: 0; } }

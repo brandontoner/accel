@@ -23,13 +23,32 @@ URL, not a local file or plain-HTTP host.</div>
   <div class="card">
     <h2>Mode</h2>
     <div class="mode-row">
-      <button id="modeStanding" class="mode-btn" disabled>Standing<br>
+      <button id="modeStanding" class="mode-btn">Standing<br>
         <small>0–60 · 0–100 · 1000 ft · ¼ mi</small></button>
-      <button id="modeRolling" class="mode-btn" disabled>Rolling<br>
+      <button id="modeRolling" class="mode-btn">Rolling<br>
         <small>60–100</small></button>
     </div>
-    <div id="runStatus" class="hint">Sensor acquisition is live (Tasks 3–5). The run
-      timing engine lands with Tasks 6–8 — mode buttons stay disabled until then.</div>
+    <div id="runStatus" class="hint">Tap a mode to arm a run — sensors enable
+      automatically. Mount the phone firmly, screen facing you.</div>
+  </div>
+
+  <div id="runPanel" class="card" hidden>
+    <div class="live-speed"><span id="liveSpeed">0</span><small> mph</small></div>
+    <div id="runState" class="run-state">–</div>
+    <div class="row"><span class="k">Elapsed</span><span class="v" id="liveElapsed">0.00 s</span></div>
+    <div class="row"><span class="k">Distance</span><span class="v" id="liveDist">0 m</span></div>
+    <div class="row"><span class="k">Next</span><span class="v" id="liveTarget">–</span></div>
+    <div id="targetList"></div>
+    <div class="btn-row">
+      <button id="btnManual" class="secondary">Start now</button>
+      <button id="btnEnd" class="secondary">End run</button>
+    </div>
+  </div>
+
+  <div id="summaryCard" class="card" hidden>
+    <h2>Run result</h2>
+    <div id="summaryBody"></div>
+    <button id="btnNewRun">New run</button>
   </div>
 
   <div class="card">
@@ -60,6 +79,9 @@ URL, not a local file or plain-HTTP host.</div>
   <h1>Settings</h1>
   <p class="sub">Launch thresholds, fusion tuning, disclaimer re-show (Tasks 3, 10).</p>
 </section>
+
+<div id="toast" class="toast" hidden></div>
+<div id="flash" class="flash"></div>
 
 <!-- ── Disclaimer modal (Req 12) ──────────────────────────────── -->
 <div id="disclaimer" class="modal" hidden>

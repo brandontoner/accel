@@ -146,6 +146,7 @@ export function createEngine(opts = {}) {
     mode: () => mode,
     getSpeed: () => fusion.speed(),
     getDistance: (t) => dist.estimate(t, fusion.speed()),
+    getTargets: () => targets().map(tg => ({ key: tg.key, type: tg.type, threshold: tg.threshold, label: tg.label })),
     isDegraded: () => degraded,
 
     on(ev, cb) { (listeners[ev] = listeners[ev] || []).push(cb); },

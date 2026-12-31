@@ -1,10 +1,14 @@
-// UI shell: tab-bar navigation, disclaimer gating (Req 12), and the sensor
-// controls + live status readouts (Tasks 3–5 wiring). Live-run display,
-// summary sheet, and history rendering land with Tasks 9–10.
+// UI shell: navigation, disclaimer gating (Req 12), sensor controls, and the
+// run controller (arm → live display → target crossings → summary → save).
+// Tasks 3–5 (sensors) and 9–10 (run UI) wiring.
 
 import { checkSecureContext, ensureMotion, ensureLocation } from './permissions.js';
 import * as motion from './motion.js';
 import * as gps from './gps.js';
+import { createEngine } from './runEngine.js';
+import { saveRun } from './storage.js';
+
+const MPH = 2.23694;
 
 // iOS: localStorage access can throw SecurityError when "Block All Cookies" is on
 // (and quota errors in some private-browsing modes). Never let storage failures
@@ -26,12 +30,69 @@ const DENIED_GPS_HINT =
   'Location access was denied. On iPhone: Settings → Privacy & Security → Location ' +
   'Services (plus per-site access for Safari), then reload.';
 
+const TARGET_LABELS = {
+  t60: '0–60 mph', t100: '0–100 mph', ft1000: '1000 ft',
+  quarterMi: '¼ mile', mph60to100: '60–100 mph',
+};
+
+// ── audio feedback (WebAudio; iOS needs a gesture to start the context) ──────
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch { audioCtx = null; }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function beep(freq = 880, ms = 90) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.22, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + ms / 1000);
+  o.connect(g); g.connect(ctx.destination);
+  o.start(); o.stop(ctx.currentTime + ms / 1000);
+}
+
+// ── toast + flash ────────────────────────────────────────────────────────────
+let toastTimer = 0;
+function toast(msg, ms = 3500) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+function flash() {
+  const el = document.getElementById('flash');
+  if (!el) return;
+  el.classList.remove('on');
+  void el.offsetWidth;            // restart the CSS animation
+  el.classList.add('on');
+}
+
+// ── screen wake lock (Safari 16.4+; re-acquire after interruptions) ──────────
+let wakeLock = null;
+async function acquireWakeLock() {
+  try {
+    if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+  } catch { wakeLock = null; }
+}
+function releaseWakeLock() {
+  try { if (wakeLock) wakeLock.release(); } catch { /* already gone */ }
+  wakeLock = null;
+}
+
+// ── shell ────────────────────────────────────────────────────────────────────
 export function initUI() {
   document.querySelectorAll('#tabbar .tab').forEach(btn =>
     btn.addEventListener('click', () => showScreen(btn.dataset.screen)));
 
-  // Disclaimer gate — everything behind the modal is blocked until it's
-  // acknowledged (Req 12.2).
+  // Disclaimer gate — everything behind the modal is blocked until acknowledged.
   if (!storeGet('accel.disclaimerAck')) {
     document.getElementById('disclaimer').hidden = false;
   }
@@ -79,6 +140,7 @@ function startAccelTicker() {
   }, 250);
 }
 
+// ── sensor controls (manual enable buttons) ──────────────────────────────────
 export function bindSensorControls() {
   const btnMotion = document.getElementById('btnMotion');
   const btnGps = document.getElementById('btnGps');
@@ -91,10 +153,9 @@ export function bindSensorControls() {
     return;
   }
 
-  // ── Motion ────────────────────────────────────────────────────────────
   btnMotion.addEventListener('click', async () => {
     btnMotion.disabled = true;
-    const r = await ensureMotion();   // gesture-gated on iOS — keep as first await
+    const r = await ensureMotion();
     if (r === 'granted') {
       setSensorStatus('motion', 'listening', 'ok');
       const t0 = performance.now();
@@ -122,8 +183,6 @@ export function bindSensorControls() {
     }
   });
 
-  // ── GPS ───────────────────────────────────────────────────────────────
-  let gpsHooked = false;
   btnGps.addEventListener('click', async () => {
     btnGps.disabled = true;
     const perm = await ensureLocation();
@@ -139,35 +198,217 @@ export function bindSensorControls() {
       return;
     }
     setSensorStatus('gps', perm === 'granted' ? 'starting…' : 'waiting for permission…', 'warn');
-
-    if (!gpsHooked) {
-      gpsHooked = true;
+    if (!gpsReadoutHooked) {
+      gpsReadoutHooked = true;
       gps.onFix(fix => {
         setSensorStatus('gps', 'active', 'ok');
-        document.getElementById('stGpsAcc').textContent = fix.accuracyM.toFixed(1) + ' m';
+        const acc = document.getElementById('stGpsAcc');
+        if (acc) acc.textContent = fix.accuracyM.toFixed(1) + ' m';
         const sp = document.getElementById('stGpsSpeed');
-        if (fix.speedMs == null) {
-          sp.textContent = 'unavailable (stationary?)';
-          sp.className = 'v';
-        } else {
-          sp.textContent = fix.speedMs.toFixed(1) + ' m/s = ' +
-            (fix.speedMs * 2.23694).toFixed(1) + ' mph';
-          sp.className = 'v ok';
-        }
-      });
-      gps.onError(e => {
-        if (e.code === 1) {  // PERMISSION_DENIED
-          setSensorStatus('gps', 'denied', 'bad');
-          showHint(DENIED_GPS_HINT);
-          btnGps.textContent = 'GPS denied';
-        } else {
-          setSensorStatus('gps', 'error ' + e.code, 'bad');
-          showHint('GPS error: ' + e.message + ' — tap to retry.');
-          btnGps.disabled = false;
+        if (sp) {
+          if (fix.speedMs == null) { sp.textContent = 'unavailable (stationary?)'; sp.className = 'v'; }
+          else {
+            sp.textContent = fix.speedMs.toFixed(1) + ' m/s = ' + (fix.speedMs * MPH).toFixed(1) + ' mph';
+            sp.className = 'v ok';
+          }
         }
       });
     }
     gps.start();
+    setSensorStatus('gps', 'active', 'ok');
     btnGps.textContent = 'GPS running…';
   });
+}
+
+let gpsReadoutHooked = false;
+
+// ── run controller ───────────────────────────────────────────────────────────
+let engine = null;
+let liveTimer = 0;
+let t0At = null;                 // performance-frame ms of launch
+let firedTargets = {};           // key -> seconds since t0
+
+export function bindRunControls() {
+  document.getElementById('modeStanding').addEventListener('click', () => onModeClick('standing'));
+  document.getElementById('modeRolling').addEventListener('click', () => onModeClick('rolling'));
+  document.getElementById('btnEnd').addEventListener('click', () => { if (engine) engine.endRun(); });
+  document.getElementById('btnManual').addEventListener('click', () => {
+    if (engine && engine.manualT0(performance.now())) beep(1000, 120);
+  });
+  document.getElementById('btnNewRun').addEventListener('click', resetRunUI);
+
+  // Sensor → engine feeds, registered once (no-op between runs when engine=null).
+  motion.onSample((t, aRaw) => { if (engine) engine.feedMotion(t, aRaw); });
+  gps.onFix(fix => {
+    if (engine) engine.feedGps({
+      t: performance.now(), speedMs: fix.speedMs, accuracyM: fix.accuracyM,
+      lat: fix.lat, lon: fix.lon,
+    });
+  });
+
+  // Re-acquire the wake lock when returning to a run in progress.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && engine) {
+      const s = engine.state();
+      if (s === 'ARMING' || s === 'ARMED' || s === 'RUNNING') acquireWakeLock();
+    }
+  });
+}
+
+async function onModeClick(mode) {
+  if (engine) {
+    const s = engine.state();
+    if (s !== 'IDLE' && s !== 'COMPLETE') { toast('A run is already in progress.'); return; }
+  }
+  ensureAudio();                 // unlock audio inside the gesture
+  // One-tap arm: ensure sensors (gesture-gated permissions), then start the run.
+  const m = await ensureMotion();
+  if (m !== 'granted') {
+    setSensorStatus('motion', m === 'denied' ? 'denied' : m, 'bad');
+    toast(m === 'denied' ? 'Motion permission is required to measure.' : 'Motion unavailable (' + m + ').');
+    return;
+  }
+  motion.start(() => {});        // idempotent; the sensor card shows the rate if present
+  startAccelTicker();
+  setSensorStatus('motion', 'listening', 'ok');
+
+  const g = await ensureLocation();
+  if (g === 'denied') {
+    setSensorStatus('gps', 'denied', 'bad');
+    toast('Location permission is required to measure.');
+    return;
+  }
+  gps.start();
+  setSensorStatus('gps', g === 'granted' ? 'active' : 'waiting for GPS…', 'ok');
+
+  startRun(mode);
+}
+
+function startRun(mode) {
+  engine = createEngine({});
+  t0At = null;
+  firedTargets = {};
+
+  engine.on('state', s => { renderRunState(s); motion.setRunActive(s === 'RUNNING'); });
+  engine.on('t0', d => { t0At = d.at; beep(1040, 130); flash(); renderRunState('RUNNING'); });
+  engine.on('target', d => {
+    if (t0At != null) firedTargets[d.key] = (d.t - t0At) / 1000;
+    beep(880, 90); flash();
+    renderTargets();
+  });
+  engine.on('complete', run => {
+    beep(660, 220);
+    saveRun(run);
+    showSummary(run);
+    releaseWakeLock();
+    stopLive();
+  });
+  engine.on('invalid', d => {
+    toast('Run invalidated: ' + d.reason);
+    releaseWakeLock();
+    stopLive();
+    resetRunUI();
+  });
+  engine.on('degraded', r => toast('Run degraded: ' + r));
+
+  engine.arm(mode);
+  document.getElementById('modeStanding').disabled = true;
+  document.getElementById('modeRolling').disabled = true;
+  document.getElementById('runPanel').hidden = false;
+  document.getElementById('summaryCard').hidden = true;
+  acquireWakeLock();
+  startLive();
+  renderRunState(engine.state());
+  renderTargets();
+}
+
+function startLive() {
+  stopLive();
+  liveTimer = setInterval(() => {
+    if (!engine) return;
+    document.getElementById('liveSpeed').textContent = (engine.getSpeed() * MPH).toFixed(0);
+    document.getElementById('liveElapsed').textContent =
+      (t0At != null ? (performance.now() - t0At) / 1000 : 0).toFixed(2) + ' s';
+    const d = engine.getDistance(performance.now());
+    document.getElementById('liveDist').textContent =
+      d < 1000 ? d.toFixed(0) + ' m' : (d / 1000).toFixed(2) + ' km';
+    renderNextTarget();
+  }, 100);
+}
+function stopLive() { clearInterval(liveTimer); liveTimer = 0; }
+
+function renderRunState(s) {
+  const el = document.getElementById('runState');
+  if (!el) return;
+  const standing = !engine || engine.mode() === 'standing';
+  const map = {
+    ARMING: 'ARMING — waiting for a GPS fix…',
+    ARMED: standing ? 'ARMED — launch when ready' : 'ARMED — waiting to cross 60 mph',
+    RUNNING: 'RUNNING',
+    COMPLETE: 'COMPLETE',
+    INVALID: 'INVALID',
+  };
+  el.textContent = map[s] || s;
+  el.className = 'run-state state-' + String(s).toLowerCase();
+}
+
+function renderNextTarget() {
+  const el = document.getElementById('liveTarget');
+  if (!el || !engine) return;
+  const next = engine.getTargets().find(tg => firedTargets[tg.key] == null);
+  if (!next) { el.textContent = 'all targets crossed'; return; }
+  if (next.type === 'speed') {
+    const gapMph = (next.threshold - engine.getSpeed()) * MPH;
+    el.textContent = next.label + (gapMph > 0 ? ' · ' + gapMph.toFixed(0) + ' mph to go' : '');
+  } else {
+    const gap = next.threshold - engine.getDistance(performance.now());
+    el.textContent = next.label + (gap > 0 ? ' · ' + gap.toFixed(0) + ' m to go' : '');
+  }
+}
+
+function renderTargets() {
+  const el = document.getElementById('targetList');
+  if (!el || !engine) return;
+  el.innerHTML = engine.getTargets().map(tg => {
+    const t = firedTargets[tg.key];
+    return '<div class="target-row' + (t != null ? ' hit' : '') + '">' +
+      '<span>' + tg.label + '</span><span>' + (t != null ? t.toFixed(2) + ' s' : '–') + '</span></div>';
+  }).join('');
+}
+
+function showSummary(run) {
+  const card = document.getElementById('summaryCard');
+  const body = document.getElementById('summaryBody');
+  if (!card || !body) return;
+  const m = run.metrics || {};
+  const fmt = v => (v != null ? v.toFixed(2) + ' s' : '—');
+  const rows = [];
+  if (m.mph0to60 != null) rows.push(['0–60 mph', fmt(m.mph0to60)]);
+  if (m.mph0to100 != null) rows.push(['0–100 mph', fmt(m.mph0to100)]);
+  if (m.ft1000 != null) rows.push(['1000 ft', fmt(m.ft1000)]);
+  if (m.quarterMi != null) rows.push(['¼ mile', fmt(m.quarterMi)]);
+  if (m.mph60to100 != null) rows.push(['60–100 mph', fmt(m.mph60to100)]);
+  let html = rows.map(([k, v]) =>
+    '<div class="row"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>').join('');
+  if (run.quality && run.quality.degraded) html += '<div class="hint warn-text">⚠ Degraded run — check quality flags in History.</div>';
+  if (run.distanceEstimated) html += '<div class="hint">Distance partly estimated (GPS gap during run).</div>';
+  body.innerHTML = html;
+  card.hidden = false;
+  document.getElementById('runPanel').hidden = true;
+}
+
+function resetRunUI() {
+  engine = null;
+  motion.setRunActive(false);
+  t0At = null;
+  firedTargets = {};
+  stopLive();
+  const rp = document.getElementById('runPanel');
+  const sc = document.getElementById('summaryCard');
+  if (rp) rp.hidden = true;
+  if (sc) sc.hidden = true;
+  const ms = document.getElementById('modeStanding');
+  const mr = document.getElementById('modeRolling');
+  if (ms) ms.disabled = false;
+  if (mr) mr.disabled = false;
 }

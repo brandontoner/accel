@@ -210,6 +210,46 @@ function simulate(engine, a, durationMs, { startSpeedMs = 0 } = {}) {
   check('manual t0: accepted while ARMED', ok && eng.state() === 'RUNNING', eng.state());
 }
 
+// ── 9. motion gravity tracking: re-orient while idle, freeze during a run ───
+{
+  const mod = await import('../js/motion.js');
+  // Virtual clock: each fired sample advances 50 ms, so the low-pass runs in
+  // deterministic virtual time (no real-time sleeps — background-tab timer
+  // throttling would stretch them ~20x).
+  let vt = 1000;
+  mod._setNow(() => vt);
+  const fire = (x, y, z) => {
+    let e;
+    try {
+      e = new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x, y, z } });
+      if (!e.accelerationIncludingGravity || e.accelerationIncludingGravity.x == null) throw new Error('init fields null');
+    } catch {
+      e = new DeviceMotionEvent('devicemotion');
+      Object.defineProperty(e, 'accelerationIncludingGravity', { value: { x, y, z }, configurable: true });
+    }
+    window.dispatchEvent(e);
+    vt += 50;
+  };
+  const mag = () => { const a = mod.getLinearAccel(); return Math.hypot(a.x, a.y, a.z); };
+
+  mod.start(() => {});
+  mod.setRunActive(false);
+  for (let i = 0; i < 8; i++) fire(0, 0, 9.81);
+  check('motion: flat at rest → |a| ≈ 0', mag() < 0.15, '|a|=' + mag().toFixed(2));
+
+  // Stand the phone on end while idle → gravity must re-converge. (The bug:
+  // frozen at the flat orientation, |a| read √2·g ≈ 13.9 forever.)
+  for (let i = 0; i < 50; i++) fire(0, 9.81, 0);
+  check('motion: re-orient while idle → gravity re-converges', mag() < 0.6, '|a|=' + mag().toFixed(2));
+
+  // During a run → frozen (a re-orientation must not eat the run's signal).
+  mod.setRunActive(true);
+  for (let i = 0; i < 6; i++) fire(0, 0, 9.81);
+  check('motion: run active → gravity frozen', mag() > 10, '|a|=' + mag().toFixed(2));
+  mod.setRunActive(false);
+  mod._setNow(null);
+}
+
 // ── render ─────────────────────────────────────────────────────────────────
 const sum = document.getElementById('summary');
 sum.textContent = `${pass} passed, ${fail} failed`;
